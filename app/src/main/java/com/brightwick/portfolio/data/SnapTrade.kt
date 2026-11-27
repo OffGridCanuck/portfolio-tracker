@@ -105,8 +105,10 @@ class SnapTrade(
                 "instrument.exchange.code", "instrument.exchange.mic_code", "instrument.exchange", "instrument.mic_code",
                 "symbol.symbol.exchange.code", "symbol.symbol.exchange.mic_code", "symbol.exchange.code", "exchange",
             )
-            var avg = p.num("average_purchase_price", "average_cost", "avg_cost", "cost_basis_per_share")
-            if (avg == null) p.num("cost_basis", "book_value", "total_cost")?.let { avg = it / units }
+            // In positions/all, "cost_basis" is the average cost PER SHARE (e.g. 16.67 for a $16.20 ETF),
+            // in the position's currency. Only "book_value"/"total_cost" are totals.
+            var avg = p.num("average_purchase_price", "cost_basis", "average_cost", "avg_cost", "cost_basis_per_share")
+            if (avg == null) p.num("book_value", "total_cost")?.let { avg = it / units }
             Position(
                 accountId = accountId,
                 ticker = Ticker.parse(raw, exchange, currency),

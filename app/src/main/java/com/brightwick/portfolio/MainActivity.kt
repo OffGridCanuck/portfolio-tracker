@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
                                 unselectedIconColor = C.muted, unselectedTextColor = C.muted, indicatorColor = C.accentBg,
                             )
                             listOf(
-                                Triple("Portfolio", Icons.Filled.ShowChart, 0), Triple("Markets", Icons.Filled.Public, 1),
+                                Triple("Portfolio", Icons.AutoMirrored.Filled.ShowChart, 0), Triple("Markets", Icons.Filled.Public, 1),
                                 Triple("Watchlist", Icons.Filled.StarOutline, 2), Triple("Settings", Icons.Filled.Settings, 3),
                             ).forEach { (label, icon, i) ->
                                 NavigationBarItem(

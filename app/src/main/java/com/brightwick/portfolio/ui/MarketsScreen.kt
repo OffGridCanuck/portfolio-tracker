@@ -125,7 +125,7 @@ fun MarketsScreen(vm: AppViewModel, onOpen: (Ticker) -> Unit) {
                     }
                     T(price(q?.price), 14.sp, weight = FontWeight.SemiBold, num = true, modifier = Modifier.padding(end = 10.dp))
                     Box(Modifier.widthIn(min = 72.dp).background(if (c >= 0) Color(0xFF14301F) else Color(0xFF3A1A1A), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        T(pct(c), 13.sp, C.gain(c), FontWeight.Bold, num = true, modifier = Modifier.fillMaxWidth())
+                        T(pct(c), 13.sp, C.gain(c), FontWeight.Bold, num = true)
                     }
                 }
             }

@@ -73,15 +73,39 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
     val lastQuote by vm.lastQuoteAt.collectAsState()
     val sparks by vm.sparks.collectAsState()
     val history by vm.history.collectAsState()
-    var range by rememberSaveable { mutableStateOf(Range.Y1) }
+    val starts by vm.starts.collectAsState()
+    var range by rememberSaveable { mutableStateOf(Range.D1) }
+    var sortByMove by rememberSaveable { mutableStateOf(false) }
 
-    val holdings = remember(quotes, positions, divs, acct) { vm.holdings(positions, divs, acct) }
+    val baseHoldings = remember(quotes, positions, divs, acct) { vm.holdings(positions, divs, acct) }
+    // Each holding's price move over the selected period, in CAD and percent.
+    val moves: Map<String, Move> = remember(baseHoldings, starts, range) {
+        baseHoldings.associate { h ->
+            h.ticker.id to if (range == Range.D1) Move(h.dayChangeCad, h.changePct)
+            else {
+                val start = starts[range]?.get(h.ticker.id)
+                val px = h.price
+                if (start == null || px == null || start == 0.0) Move(null, null)
+                else Move(vm.toCad((px - start) * h.units, h.currency), (px / start - 1) * 100)
+            }
+        }
+    }
+    val holdings = if (sortByMove) baseHoldings.sortedByDescending { moves[it.ticker.id]?.pct ?: -1e9 } else baseHoldings
     val otherDivs = remember(quotes, positions, divs, acct) { vm.otherDividendsCad(acct) }
     LaunchedEffect(range, positions, acct) { if (positions.isNotEmpty()) vm.loadHistory(range) }
 
     val cost = holdings.sumOf { it.costCad }
     val value = holdings.sumOf { it.valueCad }
-    val day = holdings.sumOf { it.dayChangeCad }
+    val periodKnown = moves.values.any { it.cad != null }
+    val day = moves.values.sumOf { it.cad ?: 0.0 }
+    val periodLabel = when (range) {
+        Range.D1 -> "today"
+        Range.W1 -> "past week"
+        Range.M1 -> "past month"
+        Range.M3 -> "past 3 months"
+        Range.Y1 -> "past year"
+        Range.ALL -> "all time (price)"
+    }
     val divTotal = holdings.sumOf { it.dividendsCad } + otherDivs
     val priceGain = value - cost
     val total = priceGain + if (incDiv) divTotal else 0.0
@@ -152,7 +176,8 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
                 T("Total value (CAD)", 13.sp, C.muted)
                 T(money(value), 36.sp, weight = FontWeight.Bold, num = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    T("${money(day, true)} (${pct(if (value - day != 0.0) day / (value - day) * 100 else null)}) today", 14.sp, C.gain(day), FontWeight.SemiBold, num = true)
+                    if (periodKnown) T("${money(day, true)} (${pct(if (value - day != 0.0) day / (value - day) * 100 else null)}) $periodLabel", 14.sp, C.gain(day), FontWeight.SemiBold, num = true)
+                    else T("Loading $periodLabel…", 14.sp, C.muted)
                 }
                 T("${money(total, true)} (${pct(if (cost > 0) total / cost * 100 else null)}) all-time${if (incDiv) " incl. divs" else ""}",
                     14.sp, C.gain(total), FontWeight.SemiBold, num = true)
@@ -201,13 +226,17 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
 
         item {
             SectionTitle("Holdings", Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
-                T(if (incDiv) "Total return incl. divs" else "Price return", 12.sp, C.muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    T("Sort", 12.sp, C.muted, modifier = Modifier.padding(end = 2.dp))
+                    Pill(!sortByMove, "Value", { sortByMove = false })
+                    Pill(sortByMove, "Move ${range.label}", { sortByMove = true })
+                }
             }
         }
         items(holdings, key = { it.ticker.id }) { h ->
             Column(Modifier.padding(horizontal = 20.dp)) {
                 HorizontalDivider(color = C.line)
-                HoldingRow(h, incDiv) { onOpen(h) }
+                HoldingRow(h, incDiv, moves[h.ticker.id] ?: Move(null, null), range.label) { onOpen(h) }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
@@ -215,18 +244,23 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
 }
 
 @Composable
-private fun HoldingRow(h: Holding, incDiv: Boolean, onClick: () -> Unit) {
+private fun HoldingRow(h: Holding, incDiv: Boolean, move: Move, rangeLabel: String, onClick: () -> Unit) {
     val g = h.totalGainCad(incDiv)
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             T(h.ticker.display + if (h.ticker.market == "US") " · USD" else "", 15.sp, weight = FontWeight.Bold)
             T(h.name, 12.sp, C.muted, maxLines = 1)
-            T("${qty(h.units)} sh · avg ${h.avgCost?.let { price(it) } ?: "—"} · ${pct(h.changePct)} today", 12.sp, C.muted, num = true, maxLines = 1)
+            T("${qty(h.units)} sh · avg ${h.avgCost?.let { price(it) } ?: "—"} · now ${price(h.price)}", 12.sp, C.muted, num = true, maxLines = 1)
+            T(if (move.cad == null) "$rangeLabel: loading…" else "$rangeLabel: ${money(move.cad, true)} (${pct(move.pct)})",
+                12.sp, C.gain(move.pct), FontWeight.SemiBold, num = true, maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             T(money(h.valueCad), 15.sp, weight = FontWeight.SemiBold, num = true)
             T("${money(g, true)} (${pct(if (h.costCad > 0) g / h.costCad * 100 else null)})", 12.sp, C.gain(g), FontWeight.SemiBold, num = true)
             T(if (h.dividendsCad > 0) "Div ${money(h.dividendsCad)}" else "No dividends", 12.sp, C.accent, num = true)
+            T(if (incDiv) "all-time incl. divs" else "all-time price", 10.sp, C.muted)
         }
     }
 }
+
+data class Move(val cad: Double?, val pct: Double?)

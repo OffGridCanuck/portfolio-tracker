@@ -57,6 +57,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _history = MutableStateFlow<Map<Range, List<Pt>>>(emptyMap())
     val history: StateFlow<Map<Range, List<Pt>>> = _history.asStateFlow()
 
+    /** For each range: each holding's first price in that range (native currency), keyed by ticker id. */
+    private val _starts = MutableStateFlow<Map<Range, Map<String, Double>>>(emptyMap())
+    val starts: StateFlow<Map<Range, Map<String, Double>>> = _starts.asStateFlow()
+
     val selectedAccount = MutableStateFlow<String?>(null)
     val includeDividends = MutableStateFlow(store.includeDividends)
     val syncing = MutableStateFlow(false)
@@ -267,6 +271,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ?.takeIf { it.isNotEmpty() }?.let { series += h to it }
             }
             if (series.isEmpty()) return@launch
+            _starts.update { it + (range to series.associate { (h, sr) -> h.ticker.id to sr.first().v }) }
             val timeline = series.maxBy { it.second.size }.second.map { it.t }
             val fxNow = fx()
             val idx = IntArray(series.size)

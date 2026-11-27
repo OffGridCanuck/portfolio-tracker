@@ -82,7 +82,7 @@ fun WatchlistScreen(vm: AppViewModel, onOpen: (Ticker) -> Unit) {
                 Button(onClick = { add() }, modifier = Modifier.heightIn(min = 52.dp).padding(top = 6.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = C.accentBg, contentColor = C.accentText)) { Text("Add") }
             }
-            T(error ?: "Add .TO for TSX stocks (e.g. ENB.TO); plain symbols are U.S.", 12.sp, if (error != null) C.warn else C.muted,
+            T(error ?: "Add .TO for TSX (ENB.TO) or .NE for Cboe Canada/NEO (QDAY.NE); plain symbols are U.S.", 12.sp, if (error != null) C.warn else C.muted,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         }
         item {
@@ -103,7 +103,7 @@ fun WatchlistScreen(vm: AppViewModel, onOpen: (Ticker) -> Unit) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             T(w.ticker.display, 15.sp, weight = FontWeight.Bold)
-                            if (w.ticker.market == "CA") T("TSX", 10.sp, C.muted)
+                            if (w.ticker.market == "CA") T(w.ticker.exchangeLabel, 10.sp, C.muted)
                             if (w.alert != null) Box(Modifier.background(C.warnBg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                                 T("Alert ${if (w.alertAbove) "≥" else "≤"} ${price(w.alert)}", 11.sp, C.warn, FontWeight.SemiBold)
                             }

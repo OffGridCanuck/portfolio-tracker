@@ -46,11 +46,35 @@ class YahooProvider : QuoteProvider {
         MacroItem("U.S. 10Y yield", "^TNX", 2, "%"), MacroItem("Natural gas (USD)", "NG=F", 3),
     )
 
-    private fun chart(symbol: String, range: String, interval: String): JSONObject {
+    private fun chartOnce(symbol: String, range: String, interval: String): JSONObject {
         val s = URLEncoder.encode(symbol, "UTF-8")
         val body = Http.get("https://query1.finance.yahoo.com/v8/finance/chart/$s?range=$range&interval=$interval&includePrePost=false")
-        return JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+        val res = JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+        if (res.getJSONObject("meta").num("regularMarketPrice") == null) throw Exception("No price for $symbol")
+        return res
     }
+
+    /**
+     * Canadian listings can live on the TSX (.TO), TSX Venture (.V), Cboe Canada/NEO (.NE) or CSE (.CN).
+     * If the first suffix fails, try the others and remember which one worked.
+     */
+    private fun chart(symbol: String, range: String, interval: String): JSONObject {
+        alias[symbol]?.let { return chartOnce(it, range, interval) }
+        try {
+            return chartOnce(symbol, range, interval)
+        } catch (e: Exception) {
+            val m = Regex("^(.+)\\.(TO|V|NE|CN)$").find(symbol) ?: throw e
+            val (b, suf) = m.destructured
+            for (alt in listOf("TO", "NE", "V", "CN").filter { it != suf }) {
+                val res = runCatching { chartOnce("$b.$alt", range, interval) }.getOrNull() ?: continue
+                alias[symbol] = "$b.$alt"
+                return res
+            }
+            throw e
+        }
+    }
+
+    private val alias = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     override suspend fun quotes(symbols: List<String>): Map<String, Quote> = withContext(Dispatchers.IO) {
         val gate = Semaphore(6)

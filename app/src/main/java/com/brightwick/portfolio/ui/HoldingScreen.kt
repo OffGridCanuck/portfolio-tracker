@@ -69,7 +69,7 @@ fun HoldingScreen(vm: AppViewModel, ticker: Ticker, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.text) }
             Column {
                 T(ticker.display, 18.sp, weight = FontWeight.Bold)
-                T("${h?.name ?: q?.name ?: ""} · ${if (ticker.market == "CA") "TSX · CAD" else "U.S. · USD"}", 12.sp, C.muted, maxLines = 1)
+                T("${h?.name ?: q?.name ?: ""} · ${ticker.exchangeLabel} · ${if (ticker.market == "CA") "CAD" else "USD"}", 12.sp, C.muted, maxLines = 1)
             }
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -136,7 +136,7 @@ fun HoldingScreen(vm: AppViewModel, ticker: Ticker, onBack: () -> Unit) {
 
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
-                onClick = { if (onWatch) vm.removeWatch(ticker) else vm.addWatch(ticker.yahoo.let { if (ticker.market == "CA") "${ticker.base}.TO" else ticker.base }) },
+                onClick = { if (onWatch) vm.removeWatch(ticker) else vm.addWatch(if (ticker.market == "CA") "${ticker.base}.${ticker.venue}" else ticker.base) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) { Text(if (onWatch) "On watchlist ✓" else "Add to watchlist", color = C.text) }
             Button(

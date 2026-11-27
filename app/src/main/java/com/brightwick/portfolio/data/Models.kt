@@ -3,50 +3,70 @@ package com.brightwick.portfolio.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A tradable symbol. market = "CA" (TSX / TSX-V) or "US". */
-data class Ticker(val base: String, val market: String, val venture: Boolean = false) {
+/**
+ * A tradable symbol. market = "CA" or "US". For Canadian listings, venue is the
+ * exchange: "TO" (TSX), "V" (TSX Venture), "NE" (Cboe Canada / NEO) or "CN" (CSE).
+ * The id ignores the venue so holdings and dividends still match if it changes.
+ */
+data class Ticker(val base: String, val market: String, val venue: String = "TO") {
     val id: String get() = "$base:$market"
-    val display: String get() = if (market == "CA") base else base
+    val display: String get() = base
     val yahoo: String
         get() {
             val b = base.replace('.', '-')
-            return when {
-                market == "CA" && venture -> "$b.V"
-                market == "CA" -> "$b.TO"
-                else -> b
-            }
+            return if (market == "CA") "$b.$venue" else b
         }
-    val twelve: String get() = if (market == "CA") "$base:${if (venture) "TSXV" else "TSX"}" else base
+    val twelve: String
+        get() = if (market != "CA") base else "$base:" + when (venue) {
+            "V" -> "TSXV"
+            "NE" -> "NEO"
+            "CN" -> "CSE"
+            else -> "TSX"
+        }
+    val exchangeLabel: String
+        get() = if (market != "CA") "U.S." else when (venue) {
+            "V" -> "TSXV"
+            "NE" -> "Cboe Canada (NEO)"
+            "CN" -> "CSE"
+            else -> "TSX"
+        }
 
-    fun toJson(): JSONObject = JSONObject().put("b", base).put("m", market).put("v", venture)
+    fun toJson(): JSONObject = JSONObject().put("b", base).put("m", market).put("x", venue)
 
     companion object {
-        private val caExchanges = setOf(
-            "TSX", "XTSE", "TSE", "TO", "TOR", "TSXV", "XTSX", "V", "CVE",
-            "NEO", "NEOE", "CBOE CANADA", "CNSX", "XCNQ", "CSE"
+        private val venueByExchange = mapOf(
+            "TSX" to "TO", "XTSE" to "TO", "TSE" to "TO", "TO" to "TO", "TOR" to "TO",
+            "TSXV" to "V", "XTSX" to "V", "V" to "V", "CVE" to "V",
+            "NEO" to "NE", "NEOE" to "NE", "XNEO" to "NE", "CBOE CANADA" to "NE", "NE" to "NE", "CBOECA" to "NE",
+            "CNSX" to "CN", "XCNQ" to "CN", "CSE" to "CN", "CN" to "CN",
         )
-        private val ventureExchanges = setOf("TSXV", "XTSX", "V", "CVE")
 
-        fun fromJson(o: JSONObject) = Ticker(o.getString("b"), o.getString("m"), o.optBoolean("v"))
+        fun fromJson(o: JSONObject): Ticker {
+            val venue = o.optString("x").ifEmpty { if (o.optBoolean("v")) "V" else "TO" }
+            return Ticker(o.getString("b"), o.getString("m"), venue)
+        }
 
-        /** Normalises a broker or user-typed symbol such as "XEQT.TO", "RY", "AAPL", "SHOP:TSX". */
+        /** Normalises a broker or user-typed symbol such as "XEQT.TO", "QDAY.NE", "RY", "AAPL", "SHOP:TSX". */
         fun parse(raw: String, exchange: String? = null, currency: String? = null): Ticker {
             var s = raw.trim().uppercase()
-            var ca = false
-            var venture = false
-            val suffixes = listOf(".TO" to false, ".TSX" to false, ".V" to true, ".VN" to true,
-                ".TSXV" to true, ".NE" to false, ".CN" to false, ":TSX" to false, ":TSXV" to true, ":CA" to false)
+            var venue: String? = null
+            val suffixes = listOf(
+                ".TO" to "TO", ".TSX" to "TO", ":TSX" to "TO", ":CA" to "TO",
+                ".V" to "V", ".VN" to "V", ".TSXV" to "V", ":TSXV" to "V",
+                ".NE" to "NE", ".NEO" to "NE", ":NEO" to "NE",
+                ".CN" to "CN", ".CSE" to "CN", ":CSE" to "CN",
+            )
             for ((suf, v) in suffixes) {
-                if (s.endsWith(suf) && s.length > suf.length) {
-                    s = s.removeSuffix(suf); ca = true; venture = v; break
-                }
+                if (s.endsWith(suf) && s.length > suf.length) { s = s.removeSuffix(suf); venue = v; break }
             }
             if (s.endsWith(":US")) s = s.removeSuffix(":US")
             val ex = exchange?.trim()?.uppercase()
-            if (!ca && ex != null && ex in caExchanges) { ca = true; venture = ex in ventureExchanges }
-            if (!ca && ex.isNullOrEmpty() && currency?.uppercase() == "CAD") ca = true
+            // The exchange field is more specific than a .TO suffix, so it wins when present.
+            val exVenue = ex?.let { venueByExchange[it] ?: if (it.contains("NEO") || it.contains("CBOE CA")) "NE" else null }
+            if (exVenue != null) venue = exVenue
+            if (venue == null && ex.isNullOrEmpty() && currency?.uppercase() == "CAD") venue = "TO"
             s = s.replace('-', '.')
-            return Ticker(s, if (ca) "CA" else "US", venture)
+            return if (venue != null) Ticker(s, "CA", venue) else Ticker(s, "US")
         }
     }
 }

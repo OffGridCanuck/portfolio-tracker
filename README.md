@@ -28,4 +28,4 @@ The app talks to SnapTrade and the quote source directly from the phone, with no
 - Total return = (market value − cost basis) + dividends received. Amounts in U.S. dollars are converted to Canadian dollars at today's exchange rate.
 - The chart prices today's share counts at past prices, so it shows how the market moved your current holdings. It is not the history of your account balance.
 - Price alerts are checked about every 15 minutes, which is the shortest interval Android allows for background work.
-- `app/app-signing.jks` is the key that signs the app. Keep this repository private.
+- `app/app-signing.jks.b64` is the key that signs the app. Keep this repository private.

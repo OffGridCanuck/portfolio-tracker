@@ -5,3 +5,4 @@ local.properties
 *.iml
 captures/
 .kotlin/
+app/app-signing.jks

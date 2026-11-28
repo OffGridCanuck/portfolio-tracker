@@ -235,6 +235,10 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
                     Pill(sortByMove, "Move ${range.label}", { sortByMove = true })
                 }
             }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 4.dp)) {
+                T("Shares · price · ${range.label} move", 11.sp, C.muted, modifier = Modifier.weight(1f))
+                T(if (incDiv) "Value · all-time incl. divs" else "Value · all-time price", 11.sp, C.muted)
+            }
         }
         items(holdings, key = { it.ticker.id }) { h ->
             Column(Modifier.padding(horizontal = 20.dp)) {
@@ -249,19 +253,20 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
 @Composable
 private fun HoldingRow(h: Holding, incDiv: Boolean, move: Move, rangeLabel: String, onClick: () -> Unit) {
     val g = h.totalGainCad(incDiv)
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            T(h.ticker.display + if (h.ticker.market == "US") " · USD" else "", 15.sp, weight = FontWeight.Bold)
-            T(h.name, 12.sp, C.muted, maxLines = 1)
-            T("${qty(h.units)} sh · avg ${h.avgCost?.let { price(it) } ?: "—"} · now ${price(h.price)}", 12.sp, C.muted, num = true, maxLines = 1)
-            T(if (move.cad == null) "$rangeLabel: loading…" else "$rangeLabel: ${money(move.cad, true)} (${pct(move.pct)})",
-                12.sp, C.gain(move.pct), FontWeight.SemiBold, num = true, maxLines = 1)
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            T(h.ticker.display, 15.sp, weight = FontWeight.Bold)
+            T("  ${qty(h.units)} sh" + if (h.ticker.market == "US") " · USD" else "", 12.sp, C.muted, num = true, maxLines = 1, modifier = Modifier.weight(1f))
             T(money(h.valueCad), 15.sp, weight = FontWeight.SemiBold, num = true)
+        }
+        Row(Modifier.fillMaxWidth()) {
+            T("avg ${h.avgCost?.let { price(it) } ?: "—"} · now ${price(h.price)}", 12.sp, C.muted, num = true, maxLines = 1, modifier = Modifier.weight(1f))
             T("${money(g, true)} (${pct(if (h.costCad > 0) g / h.costCad * 100 else null)})", 12.sp, C.gain(g), FontWeight.SemiBold, num = true)
+        }
+        Row(Modifier.fillMaxWidth()) {
+            T(if (move.cad == null) "$rangeLabel: loading…" else "$rangeLabel: ${money(move.cad, true)} (${pct(move.pct)})",
+                12.sp, C.gain(move.pct), FontWeight.SemiBold, num = true, maxLines = 1, modifier = Modifier.weight(1f))
             T(if (h.dividendsCad > 0) "Div ${money(h.dividendsCad)}" else "No dividends", 12.sp, C.accent, num = true)
-            T(if (incDiv) "all-time incl. divs" else "all-time price", 10.sp, C.muted)
         }
     }
 }

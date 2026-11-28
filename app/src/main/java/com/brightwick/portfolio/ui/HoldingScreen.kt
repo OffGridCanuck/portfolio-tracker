@@ -50,9 +50,10 @@ fun HoldingScreen(vm: AppViewModel, ticker: Ticker, onBack: () -> Unit) {
     val quotes by vm.quotes.collectAsState()
     val positions by vm.positions.collectAsState()
     val divs by vm.dividends.collectAsState()
+    val info by vm.divInfo.collectAsState()
     val acct by vm.selectedAccount.collectAsState()
     val watch by vm.watchlist.collectAsState()
-    val h = remember(quotes, positions, divs, acct) { vm.holdings(positions, divs, acct).firstOrNull { it.ticker.id == ticker.id } }
+    val h = remember(quotes, positions, divs, acct, info) { vm.holdings(positions, divs, acct, info).firstOrNull { it.ticker.id == ticker.id } }
     val q = quotes[vm.provider.symbolFor(ticker)]
     var range by remember { mutableStateOf(Range.Y1) }
     var series by remember { mutableStateOf<List<Pt>>(emptyList()) }
@@ -101,7 +102,7 @@ fun HoldingScreen(vm: AppViewModel, ticker: Ticker, onBack: () -> Unit) {
                 }
                 Row(Modifier.fillMaxWidth()) {
                     Stat("Price gain", money(h.priceGainCad, true), C.gain(h.priceGainCad), Modifier.weight(1f))
-                    Stat("Dividends received", money(h.dividendsCad, true), C.accent, Modifier.weight(1f))
+                    Stat("Divs on shares held", money(h.currentDividendsCad, true), C.accent, Modifier.weight(1f))
                 }
                 HorizontalDivider(color = C.border)
                 val tot = h.totalGainCad(true)
@@ -109,8 +110,9 @@ fun HoldingScreen(vm: AppViewModel, ticker: Ticker, onBack: () -> Unit) {
                     T("Total return", 14.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     T("${money(tot, true)} (${pct(if (h.costCad > 0) tot / h.costCad * 100 else null)})", 16.sp, C.gain(tot), FontWeight.Bold, num = true)
                 }
-                T("Price gain + dividends, divided by cost basis." +
+                T("Price gain + dividends on the shares you hold, divided by cost basis." +
                     if (h.currency == "USD") " USD amounts converted at today's rate." else "", 12.sp, C.muted)
+                if (h.soldDividendsCad > 0.5) T("Not counted: ${money(h.soldDividendsCad)} paid on shares you've since sold.", 12.sp, C.muted)
             }
 
             Card(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) {

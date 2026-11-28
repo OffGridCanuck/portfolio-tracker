@@ -23,12 +23,17 @@ data class Holding(
     val costCad: Double,
     val valueCad: Double,
     val dayChangeCad: Double,
+    /** Every distribution received on this symbol, including on shares since sold. */
     val dividendsCad: Double,
     val dividends: List<Dividend>,
     val priceIsLive: Boolean,
+    /** The part of [dividendsCad] earned by the shares you still hold. Used for returns. */
+    val currentDividendsCad: Double = dividendsCad,
 ) {
     val priceGainCad: Double get() = valueCad - costCad
-    fun totalGainCad(withDivs: Boolean) = priceGainCad + if (withDivs) dividendsCad else 0.0
+    /** Distributions paid on shares you have since sold (not counted in returns). */
+    val soldDividendsCad: Double get() = (dividendsCad - currentDividendsCad).coerceAtLeast(0.0)
+    fun totalGainCad(withDivs: Boolean) = priceGainCad + if (withDivs) currentDividendsCad else 0.0
 }
 
 val INDEX_PROXIES = listOf(
@@ -61,6 +66,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _starts = MutableStateFlow<Map<Range, Map<String, Double>>>(emptyMap())
     val starts: StateFlow<Map<Range, Map<String, Double>>> = _starts.asStateFlow()
 
+    private val divSource = YahooProvider()
+    private val _divInfo = MutableStateFlow(store.divInfo)
+    val divInfo: StateFlow<Map<String, DivInfo>> = _divInfo.asStateFlow()
+    private var divLoading = false
+
     val selectedAccount = MutableStateFlow<String?>(null)
     val includeDividends = MutableStateFlow(store.includeDividends)
     val syncing = MutableStateFlow(false)
@@ -77,6 +87,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (store.hasSnapKeys && System.currentTimeMillis() - store.lastSync > 5 * 60_000) syncBroker()
+        else refreshDividendInfo()
+    }
+
+    /** Fetches per-share distribution history for every holding (cached for 12 hours). */
+    fun refreshDividendInfo() {
+        if (divLoading) return
+        divLoading = true
+        viewModelScope.launch {
+            try {
+                val cur = _divInfo.value.toMutableMap()
+                for (t in _positions.value.map { it.ticker }.distinctBy { it.id }) {
+                    val old = cur[t.id]
+                    if (old != null && System.currentTimeMillis() - old.fetchedAt < 12 * 3600_000L) continue
+                    runCatching { divSource.dividendInfo(t.yahoo) }.getOrNull()?.let { cur[t.id] = it; _divInfo.value = cur.toMap() }
+                }
+                store.divInfo = cur
+            } finally {
+                divLoading = false
+            }
+        }
     }
 
     fun fx(): Double = _quotes.value[provider.fxSymbol]?.price?.also { store.lastFx = it } ?: store.lastFx
@@ -124,6 +154,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _positions.value = pos; store.positions = pos
                 _dividends.value = divs; store.dividends = divs
                 store.lastSync = System.currentTimeMillis(); lastSync.value = store.lastSync
+                refreshDividendInfo()
                 _history.value = emptyMap(); historyAt.clear()
                 providerVersion.update { it + 1 }
                 message.value = when {
@@ -152,6 +183,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pos: List<Position> = _positions.value,
         divs: List<Dividend> = _dividends.value,
         account: String? = selectedAccount.value,
+        info: Map<String, DivInfo> = _divInfo.value,
     ): List<Holding> {
         val p = pos.filter { account == null || it.accountId == account }
         val d = divs.filter { account == null || it.accountId == account }
@@ -167,14 +199,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val pct = q?.changePct
             val dayNative = q?.change?.let { it * units } ?: 0.0
             val myDivs = divsBy[first.ticker.id].orEmpty().sortedByDescending { it.date }
+            val unitsByAccount = group.groupBy { it.accountId }.mapValues { (_, l) -> l.sumOf { it.units } }
             Holding(
                 ticker = first.ticker, name = first.name, units = units,
                 avgCost = if (units != 0.0 && group.any { it.avgCost != null }) costNative / units else null,
                 currency = cur, price = price, changePct = pct,
                 costCad = toCad(costNative, cur), valueCad = toCad(value, cur), dayChangeCad = toCad(dayNative, cur),
                 dividendsCad = myDivs.sumOf { toCad(it.amount, it.currency) }, dividends = myDivs, priceIsLive = q != null,
+                currentDividendsCad = currentShareDividends(myDivs, unitsByAccount, info[first.ticker.id]),
             )
         }.sortedByDescending { it.valueCad }
+    }
+
+    /**
+     * Splits each payment between shares still held and shares since sold.
+     * Shares held on a payment = amount paid / per-share rate on its ex-date (from the fund's history).
+     */
+    private fun currentShareDividends(divs: List<Dividend>, unitsByAccount: Map<String, Double>, info: DivInfo?): Double {
+        val ex = info?.sorted.orEmpty()
+        val infoCur = info?.currency?.uppercase()
+        return divs.sumOf { d ->
+            val cad = toCad(d.amount, d.currency)
+            val held = unitsByAccount[d.accountId] ?: 0.0
+            val pay = runCatching { java.time.LocalDate.parse(d.date) }.getOrNull()
+            val e = if (pay == null) null else ex.lastOrNull {
+                it.exDate <= pay && java.time.temporal.ChronoUnit.DAYS.between(it.exDate, pay) <= 45
+            }
+            if (e == null || e.amount <= 0) {
+                if (held > 0) cad else 0.0
+            } else {
+                val paidInFundCurrency = if (infoCur == "USD") cad / fx() else cad
+                val sharesThen = paidInFundCurrency / e.amount
+                if (sharesThen <= 0) cad else cad * (held / sharesThen).coerceIn(0.0, 1.0)
+            }
+        }
     }
 
     /** Dividends whose symbol no longer matches a current holding (e.g. sold positions). */

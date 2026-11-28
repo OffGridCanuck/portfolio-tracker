@@ -63,6 +63,7 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
     val quotes by vm.quotes.collectAsState()
     val positions by vm.positions.collectAsState()
     val divs by vm.dividends.collectAsState()
+    val info by vm.divInfo.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val acct by vm.selectedAccount.collectAsState()
     val incDiv by vm.includeDividends.collectAsState()
@@ -77,7 +78,7 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
     var range by rememberSaveable { mutableStateOf(Range.D1) }
     var sortByMove by rememberSaveable { mutableStateOf(false) }
 
-    val baseHoldings = remember(quotes, positions, divs, acct) { vm.holdings(positions, divs, acct) }
+    val baseHoldings = remember(quotes, positions, divs, acct, info) { vm.holdings(positions, divs, acct, info) }
     // Each holding's price move over the selected period, in CAD and percent.
     val moves: Map<String, Move> = remember(baseHoldings, starts, range) {
         baseHoldings.associate { h ->
@@ -108,7 +109,9 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
     }
     val divTotal = holdings.sumOf { it.dividendsCad } + otherDivs
     val priceGain = value - cost
-    val total = priceGain + if (incDiv) divTotal else 0.0
+    // Returns count only distributions earned by shares still held, so they match the cost basis.
+    val heldDivs = holdings.sumOf { it.currentDividendsCad }
+    val total = priceGain + if (incDiv) heldDivs else 0.0
 
     LazyColumn(Modifier.fillMaxWidth()) {
         item {
@@ -220,7 +223,7 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
                     Stat(if (incDiv) "Total (incl. divs)" else "Total (price only)",
                         "${money(total, true)} (${pct(if (cost > 0) total / cost * 100 else null)})", C.gain(total), Modifier.weight(1f))
                 }
-                if (otherDivs > 0.005) T("Includes ${money(otherDivs)} from positions you no longer hold.", 11.sp, C.muted)
+                if (divTotal - heldDivs > 0.5) T("Total return counts ${money(heldDivs)} paid on shares you still hold. The other ${money(divTotal - heldDivs)} was paid on shares you've sold.", 11.sp, C.muted)
             }
         }
 

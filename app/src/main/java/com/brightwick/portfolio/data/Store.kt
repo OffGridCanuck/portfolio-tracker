@@ -65,6 +65,17 @@ class Store(context: Context) {
         p.edit().putString(key, a.toString()).apply()
     }
 
+    /** Per-share distribution history per ticker id, used to split payments between held and sold shares. */
+    var divInfo: Map<String, DivInfo>
+        get() {
+            val o = runCatching { org.json.JSONObject(p.getString("divInfo", "{}")) }.getOrElse { org.json.JSONObject() }
+            return o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.let { k to DivInfo.fromJson(it) } }.toMap()
+        }
+        set(v) {
+            val o = org.json.JSONObject(); v.forEach { (k, i) -> o.put(k, i.toJson()) }
+            p.edit().putString("divInfo", o.toString()).apply()
+        }
+
     val hasSnapKeys: Boolean get() = snapClientId.isNotBlank() && snapConsumerKey.isNotBlank()
 
     fun provider(): QuoteProvider =

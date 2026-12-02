@@ -71,6 +71,75 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val divInfo: StateFlow<Map<String, DivInfo>> = _divInfo.asStateFlow()
     private var divLoading = false
 
+    // ---------- Paper trading ----------
+
+    private val _paper = MutableStateFlow(store.paper)
+    val paper: StateFlow<List<PaperAccount>> = _paper.asStateFlow()
+
+    private fun savePaper(l: List<PaperAccount>) { _paper.value = l; store.paper = l; providerVersion.update { it + 1 } }
+    fun createPaper(name: String): String {
+        val a = PaperAccount.new(name.trim().ifBlank { "Paper account ${_paper.value.size + 1}" })
+        savePaper(_paper.value + a); return a.id
+    }
+    fun renamePaper(id: String, name: String) = savePaper(_paper.value.map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }) else it })
+    fun deletePaper(id: String) = savePaper(_paper.value.filter { it.id != id })
+    fun deleteTrade(accountId: String, tradeId: String) =
+        savePaper(_paper.value.map { if (it.id == accountId) it.copy(trades = it.trades.filter { t -> t.id != tradeId }) else it })
+
+    /** Records a paper trade at the given live price. Returns an error message, or null on success. */
+    fun paperTrade(accountId: String, t: Ticker, name: String, buy: Boolean, qty: Double, price: Double, currency: String): String? {
+        if (qty <= 0 || price <= 0) return "Enter a quantity above zero."
+        val acct = _paper.value.firstOrNull { it.id == accountId } ?: return "Account not found."
+        if (!buy) {
+            val held = paperPositions(acct.trades).firstOrNull { it.ticker.id == t.id }?.units ?: 0.0
+            if (qty > held + 1e-9) return "You only hold ${held} shares of ${t.display} in this account."
+        }
+        val trade = PaperTrade(java.util.UUID.randomUUID().toString(), t, name, buy, qty, price, currency.uppercase(), System.currentTimeMillis())
+        savePaper(_paper.value.map { if (it.id == accountId) it.copy(trades = it.trades + trade) else it })
+        refreshDividendInfo()
+        return null
+    }
+
+    private val names = mutableMapOf<String, String>()
+    fun rememberName(h: SecurityHit) { names[h.ticker.id] = h.name }
+    fun nameFor(t: Ticker): String? = names[t.id]
+        ?: _paper.value.flatMap { it.trades }.firstOrNull { it.ticker.id == t.id && it.name.isNotBlank() }?.name
+        ?: _positions.value.firstOrNull { it.ticker.id == t.id }?.name
+
+    /** A fresh live quote for one security: the chosen quote source first, then Yahoo. */
+    suspend fun liveQuote(t: Ticker): Quote? {
+        val p = provider
+        val q = runCatching { p.quotes(listOf(p.symbolFor(t)))[p.symbolFor(t)] }.getOrNull()
+            ?: runCatching { divSource.quotes(listOf(t.yahoo))[t.yahoo] }.getOrNull()
+        q?.let { got -> _quotes.update { it + (p.symbolFor(t) to got) } }
+        return q
+    }
+
+    fun paperSummary(a: PaperAccount): Pair<AccountSummary, List<Pair<PaperPosition, Double>>> {
+        val info = _divInfo.value
+        var invested = 0.0; var value = 0.0; var divs = 0.0; var realized = 0.0
+        val rows = paperPositions(a.trades).map { pp ->
+            val px = quoteFor(pp.ticker)?.price ?: a.trades.lastOrNull { it.ticker.id == pp.ticker.id }?.price ?: 0.0
+            val v = toCad(pp.units * px, pp.currency)
+            invested += toCad(pp.costNative, pp.currency); value += v; realized += toCad(pp.realizedNative, pp.currency)
+            // Distributions: each ex-date after the first buy pays on the shares held the day before it.
+            info[pp.ticker.id]?.history?.forEach { e ->
+                val held = pp.unitsTimeline.lastOrNull { it.first < e.exDate }?.second ?: 0.0
+                if (held > 0 && !e.exDate.isAfter(java.time.LocalDate.now())) divs += toCad(held * e.amount, info[pp.ticker.id]?.currency ?: pp.currency)
+            }
+            pp to v
+        }
+        return AccountSummary("paper:${a.id}", a.name, "Paper", invested, value, divs, realized) to rows
+    }
+
+    /** Summary for one Wealthsimple account, or all of them when [accountId] is null. */
+    fun realSummary(accountId: String?): AccountSummary {
+        val hs = holdings(_positions.value, _dividends.value, accountId, _divInfo.value)
+        val name = if (accountId == null) "All Wealthsimple" else _accounts.value.firstOrNull { it.id == accountId }?.name ?: "Account"
+        return AccountSummary(accountId?.let { "ws:$it" } ?: "ws:all", name, "Wealthsimple",
+            hs.sumOf { it.costCad }, hs.sumOf { it.valueCad }, hs.sumOf { it.currentDividendsCad })
+    }
+
     val selectedAccount = MutableStateFlow<String?>(null)
     val includeDividends = MutableStateFlow(store.includeDividends)
     val syncing = MutableStateFlow(false)
@@ -97,7 +166,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val cur = _divInfo.value.toMutableMap()
-                for (t in _positions.value.map { it.ticker }.distinctBy { it.id }) {
+                val paperTickers = _paper.value.flatMap { it.trades }.map { it.ticker }
+                for (t in (_positions.value.map { it.ticker } + paperTickers).distinctBy { it.id }) {
                     val old = cur[t.id]
                     if (old != null && System.currentTimeMillis() - old.fetchedAt < 12 * 3600_000L) continue
                     runCatching { divSource.dividendInfo(t.yahoo) }.getOrNull()?.let { cur[t.id] = it; _divInfo.value = cur.toMap() }
@@ -276,6 +346,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         INDEX_PROXIES.forEach { out += p.symbolFor(it.second) }
         _positions.value.forEach { out += p.symbolFor(it.ticker) }
         _watchlist.value.forEach { out += p.symbolFor(it.ticker) }
+        _paper.value.flatMap { it.trades }.map { it.ticker }.distinctBy { it.id }.forEach { out += p.symbolFor(it) }
         p.macro.forEach { out += it.symbol }
         return out.toList()
     }

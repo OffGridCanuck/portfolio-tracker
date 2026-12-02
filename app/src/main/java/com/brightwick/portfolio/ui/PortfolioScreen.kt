@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -119,6 +120,9 @@ fun PortfolioScreen(vm: AppViewModel, onOpen: (Holding) -> Unit, onSettings: () 
                 Column(Modifier.weight(1f)) {
                     T("Portfolio", 22.sp, weight = FontWeight.Bold)
                     T("Wealthsimple · ${syncedLabel(lastSync)}", 12.sp, C.muted)
+                }
+                IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = C.muted)
                 }
                 IconButton(onClick = { vm.syncBroker() }, modifier = Modifier.size(48.dp)) {
                     if (syncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = C.accent)

@@ -76,6 +76,16 @@ class Store(context: Context) {
             p.edit().putString("divInfo", o.toString()).apply()
         }
 
+    /** Paper (simulated) accounts and their trades. */
+    var paper: List<PaperAccount>
+        get() = arr("paper").mapNotNull { runCatching { PaperAccount.fromJson(it) }.getOrNull() }
+        set(v) = putArr("paper", v.map { it.toJson() })
+
+    /** Which accounts the Compare page shows (keys like "ws:all", "ws:<id>", "paper:<id>"). */
+    var compareSelection: Set<String>
+        get() = p.getStringSet("compare", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("compare", HashSet(v)).apply()
+
     val hasSnapKeys: Boolean get() = snapClientId.isNotBlank() && snapConsumerKey.isNotBlank()
 
     fun provider(): QuoteProvider =

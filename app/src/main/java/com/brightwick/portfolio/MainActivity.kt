@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material3.Icon
@@ -39,6 +40,8 @@ import com.brightwick.portfolio.ui.HoldingScreen
 import com.brightwick.portfolio.ui.MarketsScreen
 import com.brightwick.portfolio.ui.PortfolioScreen
 import com.brightwick.portfolio.ui.SettingsScreen
+import com.brightwick.portfolio.ui.PaperScreen
+import com.brightwick.portfolio.ui.CompareScreen
 import com.brightwick.portfolio.ui.WatchlistScreen
 import kotlinx.coroutines.launch
 
@@ -69,7 +72,8 @@ class MainActivity : ComponentActivity() {
                             )
                             listOf(
                                 Triple("Portfolio", Icons.AutoMirrored.Filled.ShowChart, 0), Triple("Markets", Icons.Filled.Public, 1),
-                                Triple("Watchlist", Icons.Filled.StarOutline, 2), Triple("Settings", Icons.Filled.Settings, 3),
+                                Triple("Watchlist", Icons.Filled.StarOutline, 2), Triple("Paper", Icons.Filled.Science, 3),
+                                Triple("Compare", Icons.Filled.CompareArrows, 4),
                             ).forEach { (label, icon, i) ->
                                 NavigationBarItem(
                                     selected = tab == i && detail == null,
@@ -85,10 +89,15 @@ class MainActivity : ComponentActivity() {
                         val d = detail
                         when {
                             d != null -> HoldingScreen(vm, d) { detail = null }
-                            tab == 0 -> PortfolioScreen(vm, onOpen = { detail = it.ticker }, onSettings = { tab = 3 })
+                            tab == 0 -> PortfolioScreen(vm, onOpen = { detail = it.ticker }, onSettings = { tab = 5 })
                             tab == 1 -> MarketsScreen(vm) { detail = it }
                             tab == 2 -> WatchlistScreen(vm) { detail = it }
-                            else -> SettingsScreen(vm)
+                            tab == 3 -> PaperScreen(vm) { detail = it }
+                            tab == 4 -> CompareScreen(vm)
+                            else -> {
+                                androidx.activity.compose.BackHandler { tab = 0 }
+                                SettingsScreen(vm)
+                            }
                         }
                     }
                 }
